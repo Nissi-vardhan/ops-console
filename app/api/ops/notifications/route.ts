@@ -45,7 +45,7 @@ export async function GET(request: Request) {
             kind: 'comment',
             title: `${c.author_name || c.author_email || 'Someone'} commented`,
             detail: c.body.slice(0, 120),
-            at: c.created_at,
+            at: new Date(c.created_at).toISOString(), // the DB returns a Date (SC-814)
          });
       }
    } catch {
@@ -69,6 +69,6 @@ export async function GET(request: Request) {
       }
    }
 
-   items.sort((a, b) => (b.at || '').localeCompare(a.at || ''));
+   items.sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')));
    return NextResponse.json({ items: items.slice(0, 30) });
 }
