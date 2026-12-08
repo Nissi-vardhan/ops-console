@@ -627,6 +627,25 @@ ALTER TABLE ops_intern_updates ALTER COLUMN intern_id DROP NOT NULL;
 ALTER TABLE ops_intern_updates ADD COLUMN IF NOT EXISTS user_id uuid REFERENCES users(id) ON DELETE CASCADE;
 `;
 
+// "Needs you" (SC-847, 8 Dec 2026): a session asks Nissi one short question on a task, with
+// answer options; Nissi answers on the /needs-you page. Each row is also the answer log.
+const ASKS_SQL = `
+CREATE TABLE IF NOT EXISTS ops_asks (
+  id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  issue_id      uuid NOT NULL REFERENCES ops_issues(id) ON DELETE CASCADE,
+  question      text NOT NULL,
+  options       text[] NOT NULL DEFAULT '{}',
+  asked_by      text NOT NULL DEFAULT '',
+  asked_at      timestamptz NOT NULL DEFAULT now(),
+  answer_option text,
+  answer_text   text,
+  answered_by   text,
+  answered_at   timestamptz
+);
+CREATE INDEX IF NOT EXISTS idx_ops_asks_open ON ops_asks(asked_at) WHERE answered_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_ops_asks_issue ON ops_asks(issue_id);
+`;
+
 let migrated = false;
 
 export async function runMigrations(): Promise<void> {
@@ -639,6 +658,7 @@ export async function runMigrations(): Promise<void> {
    await pool.query(INTERN_API_SQL);
    await pool.query(LARK_INBOX_SQL);
    await pool.query(MEMBER_API_SQL);
+   await pool.query(ASKS_SQL);
    await seedAutomationsOnce();
    migrated = true;
    console.log('[migrate] ops schema ensured');

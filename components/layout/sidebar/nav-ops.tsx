@@ -17,6 +17,7 @@ import {
    GraduationCap,
    Bot,
    ClipboardList,
+   HandHelping,
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import Link from 'next/link';
@@ -104,6 +105,24 @@ export function NavOps() {
          })
          .catch(() => {});
    }, []);
+   // "Needs you" badge (SC-847): open questions waiting on the owner. Refreshes every 2 minutes
+   // and right after an answer on the page.
+   const [needsYou, setNeedsYou] = useState(0);
+   useEffect(() => {
+      if (!isOwner) return;
+      const load = () =>
+         fetch('/api/ops/asks?count=1', { cache: 'no-store' })
+            .then((r) => (r.ok ? r.json() : null))
+            .then((d) => setNeedsYou(Number(d?.count ?? 0)))
+            .catch(() => {});
+      load();
+      const t = setInterval(load, 120_000);
+      window.addEventListener('ops-asks-changed', load);
+      return () => {
+         clearInterval(t);
+         window.removeEventListener('ops-asks-changed', load);
+      };
+   }, [isOwner]);
 
    const { taskChildren, myTaskChildren, projectCount } = useMemo(() => {
       const scoped =
@@ -134,6 +153,9 @@ export function NavOps() {
 
    const flatItems = [
       { name: 'Dashboard', icon: LayoutDashboard, url: `${base}/dashboard` },
+      ...(isOwner
+         ? [{ name: 'Needs you', icon: HandHelping, url: `${base}/needs-you`, badge: needsYou }]
+         : []),
       { name: 'Daily Update', icon: CalendarDays, url: `${base}/daily`, staff: true },
       { name: 'Projects', icon: Box, url: `${base}/projects`, badge: counts.projectCount },
       { name: 'Cadences', icon: Radio, url: `${base}/cadences`, staff: true },
