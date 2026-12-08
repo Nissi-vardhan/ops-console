@@ -63,6 +63,9 @@ Usage:
   ops ask <OPS-n> "<question>" [--options "Yes,No"]     ask Nissi one short question; she answers on the
                                                           Needs you page; the answer lands as a note (ops show)
   ops asks                                                the questions still waiting on Nissi, oldest first
+  ops scoped-key new "<name>" --scope asks:read --out <file>   a narrow read-only key for an automation; the key
+                                                          is written to <file> (chmod 600), never printed
+  ops scoped-key list | revoke <id>                       list or revoke scoped keys
   ops parent <OPS-n> <PARENT-n> | ops parent <OPS-n> --off  put a task under a parent (or take it out)
   ops done <OPS-n> --kb "<title>" --kb-body <file|->      close the task + file its task report (a Report
                                                           doc in staging), linked to it
@@ -495,6 +498,31 @@ async function main() {
          });
          console.log(`${ask.identifier} asked Nissi${options.length ? ` [${options.join(' / ')}]` : ''}`);
          console.log(`It's on ${BASE}/shortcastle/needs-you. Her answer lands as a note: ops show ${ask.identifier}`);
+         return;
+      }
+      case 'scoped-key': {
+         // SC-852: narrow read-only keys for automations. The token is written to --out (chmod 600)
+         // and never printed.
+         const sub = pos[0];
+         if (sub === 'new') {
+            const name = need(pos[1], 'key name');
+            const scope = need(flags.scope, '--scope <scope>');
+            const out = need(flags.out, '--out <file>');
+            const file = String(out).replace(/^~(?=$|\/)/, os.homedir());
+            if (fs.existsSync(file)) die(`${file} already exists; won't overwrite`);
+            const r = await api('POST', '/scoped-keys', { name: String(name), scope: String(scope) });
+            fs.mkdirSync(path.dirname(file), { recursive: true });
+            fs.writeFileSync(file, r.token + '\n', { mode: 0o600 });
+            console.log(`${r.id} · ${r.name} · ${r.scope} · ${r.prefix}… written to ${file} (600)`);
+         } else if (sub === 'list') {
+            const { keys } = await api('GET', '/scoped-keys');
+            if (!keys.length) console.log('no scoped keys');
+            for (const k of keys)
+               console.log([k.id, k.name, k.scope, k.prefix + '…', k.revoked_at ? 'revoked' : 'active', 'used ' + ist(k.last_used_at)].join(' · '));
+         } else if (sub === 'revoke') {
+            await api('DELETE', `/scoped-keys/${encodeURIComponent(need(pos[1], 'key id'))}`);
+            console.log('revoked');
+         } else die('usage: ops scoped-key new "<name>" --scope asks:read --out <file> | ops scoped-key list | ops scoped-key revoke <id>');
          return;
       }
       case 'asks': {

@@ -646,6 +646,21 @@ CREATE INDEX IF NOT EXISTS idx_ops_asks_open ON ops_asks(asked_at) WHERE answere
 CREATE INDEX IF NOT EXISTS idx_ops_asks_issue ON ops_asks(issue_id);
 `;
 
+// Scoped keys (SC-852, 8 Dec 2026): narrow, read-only keys for automations (e.g. the n8n
+// "Needs you" digest), instead of handing out the full ops key. Stored hashed; revocable.
+const SCOPED_KEYS_SQL = `
+CREATE TABLE IF NOT EXISTS ops_scoped_keys (
+  id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  name         text NOT NULL,
+  scope        text NOT NULL,
+  token_hash   text NOT NULL UNIQUE,
+  prefix       text NOT NULL,
+  created_at   timestamptz NOT NULL DEFAULT now(),
+  last_used_at timestamptz,
+  revoked_at   timestamptz
+);
+`;
+
 let migrated = false;
 
 export async function runMigrations(): Promise<void> {
@@ -659,6 +674,7 @@ export async function runMigrations(): Promise<void> {
    await pool.query(LARK_INBOX_SQL);
    await pool.query(MEMBER_API_SQL);
    await pool.query(ASKS_SQL);
+   await pool.query(SCOPED_KEYS_SQL);
    await seedAutomationsOnce();
    migrated = true;
    console.log('[migrate] ops schema ensured');
